@@ -33,8 +33,7 @@ public class Mars {
                 + "User: create file test.txt -> TOOL: create_file | Desktop/test.txt "
                 + "If no tool needed, answer normally in 1-2 short sentences. "
                 + "Old chat: " + history;
-            String json = "{\"model\":\"qwen2.5:1.5b\"," + "\"system\":\"" + sys + "\"," + "\"prompt\":"
-                + "\"" + msg.replace("\\", "\\\\").replace("\"", "\\\"") + "\",\"stream\":false}";
+            String json = "{\"model\":\"qwen2.5-coder:7b\",\"system\":\"" + esc(sys) + "\",\"prompt\":\"" + esc(msg) + "\",\"stream\":false}";
             HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:11434/api/generate"))
                 .header("Content-Type", "application/json")
@@ -43,10 +42,14 @@ public class Mars {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             String body = response.body();
             String key = "\"response\":\"";
-            int s = body.indexOf(key) + key.length();
-            int e = body.indexOf("\",\"done\"", s);
-            String answ = body.substring(s, e);
-            String reply = answ.replace("\\n", "\n").trim();
+            int s = body.indexOf(key);
+            int e = s >= 0 ? body.indexOf("\",\"done\"", s + key.length()) : -1;
+            if (s < 0 || e < 0) {
+                System.out.println("Mars: Ollama error: " + body);
+                continue;
+            }
+            String answ = body.substring(s + key.length(), e);
+            String reply = answ.replace("\\n", "\n").replace("\\\"", "\"").trim();
             if (reply.startsWith("TOOL")) {
                 String line = reply.substring(reply.indexOf("TOOL") + 4).replaceFirst("^:", "").trim().split("\n")[0];
                 String[] parts = line.split("\\|", 2);
@@ -60,6 +63,11 @@ public class Mars {
                 System.out.println("Mars: " + reply);
             }
         }
+    }
+
+    static String esc(String s) {
+        return s.replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
     }
 
     static boolean isTool(String s) {
